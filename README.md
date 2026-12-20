@@ -1,90 +1,84 @@
-# Advertising Sales Prediction with Linear Regression
+# Amazon India Sales: Data Cleaning and Exploratory Analysis
 
-Predict product **sales** from advertising spend on **TV**, **Radio** and **Newspaper** using multiple linear regression (scikit-learn), with a small Gradio web app for interactive predictions.
-
-## Results
-
-Evaluated on a held-out test set (20% of the data, `random_state=0`):
-
-| Metric | Value |
-|---|---|
-| MSE | 4.402 |
-| RMSE | 2.098 |
-| MAE | 1.362 |
-| R² (test) | 0.860 |
-| R² (train) | 0.907 |
-
-Learned equation:
-
-```
-Sales = 2.995 + 0.0446 × TV + 0.1965 × Radio − 0.0028 × Newspaper
-```
-
-**Reading the coefficients:** Radio has the largest effect per unit of spend, TV a smaller one, and Newspaper is close to zero (slightly negative), so it adds almost nothing once TV and Radio are known. Correlation with Sales is 0.78 for TV, 0.58 for Radio and 0.23 for Newspaper.
-
-RMSE, MAE and R² were computed by re-running the notebook's split and model; the notebook itself reports MSE and RMSE only.
+Exploratory data analysis (EDA) of **128,975 Amazon India sale records** (31 March to 29 June 2022, a fashion seller): data cleaning, outlier handling and six business questions about categories, products, cities and fulfilment. A corrected analysis script is included, because the original notebook counts cancelled orders as sales.
 
 ## Dataset
 
-`Advertising.csv`: 200 markets, no missing values.
+`Amazon Sale Report.csv`, 128,975 rows and 24 columns (the last, `Unnamed: 22`, is empty). The file is inside the zip in the repository.
 
 | Column | Description |
 |---|---|
-| `TV`, `Radio`, `Newspaper` | Advertising spend (features) |
-| `Sales` | Product sales (target) |
-| `Unnamed: 0` | Row index (dropped) |
+| `Order ID`, `Date` | Order identifier; order date (`MM-DD-YY`) |
+| `Status` | 13 values, e.g. Shipped, Cancelled, Shipped - Delivered to Buyer |
+| `Fulfilment` | Amazon (69.6%) or Merchant (30.4%) |
+| `Category`, `SKU`, `Style`, `Size`, `ASIN` | Product details (9 categories) |
+| `Qty`, `Amount` | Units and amount in INR (Amount missing in 7,795 rows) |
+| `ship-city`, `ship-state`, `ship-postal-code` | Delivery location |
+| `promotion-ids`, `B2B`, `fulfilled-by` | Promotions, business order flag, Easy Ship flag |
 
-## Approach
+## What the notebook does
 
-1. Load the CSV with pandas and drop the index column.
-2. Check for missing values (none).
-3. Split 80/20 with `train_test_split(test_size=0.2, random_state=0)`: 160 training and 40 test rows.
-4. Fit `LinearRegression` on the training set.
-5. Predict on the test set and score with MSE and RMSE.
-6. Serve predictions through a Gradio interface (`app.py`).
+1. Loads the data, drops the empty column, renames columns and checks missing values.
+2. Detects outliers in `Amount` (IQR limits -59.5 and 1296.5; 3,600 outliers) and `ship_postal_code`, then caps them.
+3. Fills missing categories (`Unknown`, mode, `No Promotion`), fills `Amount` with the median and drops 33 rows with no address.
+4. Answers six questions with charts:
+   1. Which categories sell the most? **Set** and **kurta** (about 50,000 rows each).
+   2. Best-selling SKUs by quantity: **JNE3797-KR-L** (661 units).
+   3. Best-selling SKUs by revenue: JNE3797-KR-L and J0230-SKD-M.
+   4. Top cities by orders: **Bengaluru** (11,217), Hyderabad, Mumbai.
+   5. Top cities by revenue: **Bengaluru** (INR 7.1 million).
+   6. Fulfilment: Amazon 89,678 orders against Merchant 39,264.
 
-## Getting started
+## Corrected results
+
+These figures come from `analyze_sales.py`, which excludes cancelled orders and does not impute amounts. They are extra analysis I computed and differ from the notebook.
+
+| Measure | Notebook | Corrected |
+|---|---|---|
+| Total revenue | INR 82.8 million | **INR 71.7 million** (notebook overstates by 15.5%) |
+| Cancelled orders | counted as sales | **14.2%** of all rows |
+| Set / kurta units | 45,278 / 45,031 | 43,033 / 42,792 |
+| Top city by revenue | Bengaluru, 7.1 M | Bengaluru, **6.7 M** (9.4% of revenue) |
+| Top 5 cities' share of revenue | not computed | **31.7%** (Bengaluru, Hyderabad, Mumbai, New Delhi, Chennai) |
+| Set + kurta share of units | not computed | **77.3%** |
+
+Revenue by category (non-cancelled): Set 35.7 M, kurta 19.4 M, Western Dress 10.2 M, Top 4.9 M. Set earns more than kurta on similar unit sales because it sells at about INR 833 against INR 456.
+
+Cancellation rate by fulfilment: **Merchant 17.5%** against **Amazon 12.8%**, so merchant-fulfilled orders are cancelled more often.
+
+![Category sales](assets/category_sales.png)
+![Top cities](assets/top_cities_revenue.png)
+
+## Known issues in the original notebook
+
+- **Cancelled orders are counted as sales.** 18,332 rows (14.2%) are cancelled, but every question counts them, and `value_counts()` counts rows rather than units.
+- **Revenue is inflated by imputation.** 7,566 of the 7,795 missing amounts are cancelled orders, which have no revenue. Filling them with the median (INR 605) adds about INR 4.7 million of revenue that never existed.
+- **Capping rewrites real sales.** 3,487 of the 3,600 "outliers" are Set products that simply cost more (average INR 833). Capping clips them to INR 1,296.5.
+- **Postal codes are not numbers.** An IQR outlier test on `ship_postal_code` makes no sense; it is an identifier. The 3 capped rows are valid pin codes.
+- **City names are split by capitalisation.** "Hyderabad" and "HYDERABAD" are counted as different cities (8,955 spellings for 7,297 real cities), which splits Hyderabad and Mumbai in the top-20 lists.
+- **Unused or stale items:** the plotly imports are never used, `df.isnull().sum()` is run before the `Amount` cleaning is shown, and `Date` is never analysed (no trend over time).
+- **Colab path:** the file is read from `/content/Amazon Sale Report.csv`; change it to a local path.
+
+## How to run
 
 ```bash
-git clone https://github.com/<your-username>/advertising-sales-linear-regression.git
-cd advertising-sales-linear-regression
+git clone https://github.com/<your-username>/amazon-sales-eda.git
+cd amazon-sales-eda
 pip install -r requirements.txt
+unzip "Amazon Sales.zip"                     # gives Amazon Sale Report.csv
+python analyze_sales.py "Amazon Sale Report.csv"
+jupyter notebook "Amazon_Sales(Normal).ipynb"
 ```
 
-**Notebook:** `jupyter notebook Machine_learning2.ipynb` (change `/content/Advertising.csv` to `Advertising.csv` if you are not on Colab).
+## Files
 
-**Web app:**
-
-```bash
-python app.py
-```
-
-Open the local URL it prints, enter TV, Radio and Newspaper spend, and read the predicted sales.
-
-## Project structure
-
-```
-.
-├── Machine_learning2.ipynb   # notebook
-├── app.py                    # Gradio app
-├── Advertising.csv           # dataset
-├── README.md
-├── PROJECT_REPORT.md
-├── requirements.txt
-├── LICENSE
-└── .gitignore
-```
-
-## Limitations
-
-- Only 200 rows and one random split, so scores depend on the split.
-- Assumes a linear relationship; no interaction terms (for example TV × Radio) or scaling.
-- Spend values far outside the training range (TV 0.7 to 296.4, Radio 0 to 49.6, Newspaper 0.3 to 114) are unreliable.
-
-## Tech stack
-
-Python · pandas · NumPy · scikit-learn · seaborn · matplotlib · Gradio · Jupyter / Google Colab
+| File | Purpose |
+|---|---|
+| `Amazon_Sales(Normal).ipynb` | Original notebook (from the Skillit repository) |
+| `analyze_sales.py` | Corrected analysis (no cancelled orders, no imputed revenue, merged city names) |
+| `Project_Report.pdf` | Full project report |
+| `assets/` | Charts used in this README |
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT
